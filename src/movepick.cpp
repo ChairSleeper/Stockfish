@@ -474,7 +474,8 @@ ExtMove* MovePicker::generate_and_score() {
 
     const MoveList<Type> ml(pos);  // move generation
 
-    [[maybe_unused]] Eval::NNUE::PolicyEval policyEval{};
+    [[maybe_unused]] float policyScores[MAX_MOVES];
+    [[maybe_unused]] bool  hasPolicy = false;
     if constexpr (Type == QUIETS)
     {
         if (policy.head && policy.head->is_loaded() && ml.size() > 1)
@@ -488,15 +489,28 @@ ExtMove* MovePicker::generate_and_score() {
                 toMask |= 1ULL << (int(move.to_sq()) ^ flip);
             }
 
-            if (policy.cachedFt)
-                policy.head->evaluate(policy.cachedFt, policyEval, fromMask, toMask);
-            else
+            alignas(Eval::NNUE::CacheLineSize)
+              Eval::NNUE::TransformedFeatureType ftOut[Eval::NNUE::FeatureTransformer::BufferSize];
+            policy.network->transform_features(pos, *policy.accumulatorStack, *policy.refreshTable,
+                                               ftOut);
+
+            Eval::NNUE::PolicyEval pe{};
+            policy.head->evaluate(ftOut, pe, fromMask, toMask);
+
+            if (pe.valid)
             {
-                alignas(Eval::NNUE::CacheLineSize) Eval::NNUE::TransformedFeatureType
-                  ftOut[Eval::NNUE::FeatureTransformer::BufferSize];
-                policy.network->transform_features(pos, *policy.accumulatorStack,
-                                                   *policy.refreshTable, ftOut);
-                policy.head->evaluate(ftOut, policyEval, fromMask, toMask);
+                float sum = 0.0f;
+                int   n   = 0;
+                for (const Move move : ml)
+                {
+                    const float s     = policy.head->score_move(pe, move, us);
+                    policyScores[n++] = s;
+                    sum += s;
+                }
+                const float mean = sum / float(n);
+                for (int i = 0; i < n; ++i)
+                    policyScores[i] -= mean;
+                hasPolicy = true;
             }
         }
     }
@@ -555,9 +569,8 @@ ExtMove* MovePicker::generate_and_score() {
             if ((pos.check_squares(pt) & to) && pos.see_ge(m, -75))
                 value += 16384;
 
-            if (policyEval.valid)
-                value += int(1000.0f
-                             * std::clamp(policy.head->score_move(policyEval, m, us), -4.0f, 4.0f));
+            if (hasPolicy)
+                value += int(300.0f * std::clamp(policyScores[it - cur - 1], -3.0f, 3.0f));
 
             m.value = value;
         }

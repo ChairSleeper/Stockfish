@@ -380,7 +380,7 @@ class Worker {
 
     TimePoint elapsed() const;
 
-    Value evaluate(const Position&, Eval::NNUE::TransformedFeatureType* outFt = nullptr);
+    Value evaluate(const Position&);
 
     LimitsType limits;
 

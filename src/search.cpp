@@ -939,11 +939,6 @@ Value Search::Worker::search(
 
     // Step 5. Static evaluation of the position
     Value unadjustedStaticEval = VALUE_NONE;
-    alignas(Eval::NNUE::CacheLineSize)
-      Eval::NNUE::TransformedFeatureType cachedFt[Eval::NNUE::FeatureTransformer::BufferSize];
-    bool                                 hasCachedFt = false;
-    const bool                           usePolicy =
-      policyHead.is_loaded() && !ss->inCheck && ((PvNode && depth >= 4) || depth >= 12);
 
     // Skip early pruning when in check
     if (ss->inCheck)
@@ -953,16 +948,8 @@ Value Search::Worker::search(
     else
     {
         // Never assume anything about values stored in TT
-        if (is_valid(ttData.eval))
-            unadjustedStaticEval = ttData.eval;
-        else if (usePolicy)
-        {
-            unadjustedStaticEval = evaluate(pos, cachedFt);
-            hasCachedFt          = true;
-        }
-        else
-            unadjustedStaticEval = evaluate(pos);
-        ss->staticEval = to_corrected_static_eval(unadjustedStaticEval, correctionValue);
+        unadjustedStaticEval = is_valid(ttData.eval) ? ttData.eval : evaluate(pos);
+        ss->staticEval       = to_corrected_static_eval(unadjustedStaticEval, correctionValue);
         // ttValue can be used as a better position evaluation
         eval = supports_eval_adjustment(ttData, ss->staticEval) ? ttData.value : ss->staticEval;
 
@@ -1250,9 +1237,8 @@ moves_loop:  // When in check, search starts here
 
 
     PolicyContext policyCtx{};
-    if (usePolicy)
-        policyCtx = {&network[numaAccessToken], &accumulatorStack, &refreshTable, &policyHead,
-                     hasCachedFt ? cachedFt : nullptr};
+    if (depth >= 12 && !ss->inCheck && policyHead.is_loaded())
+        policyCtx = {&network[numaAccessToken], &accumulatorStack, &refreshTable, &policyHead};
 
     MovePicker mp(pos, ttData.move, depth, &mainHistory, &lowPlyHistory, &captureHistory, contHist,
                   &sharedHistory, ss->ply, policyCtx);
@@ -1979,8 +1965,8 @@ TimePoint Search::Worker::elapsed() const {
 
 // Evaluate the current position of the game tree, from the point of view of
 // the side to move.
-Value Search::Worker::evaluate(const Position& pos, Eval::NNUE::TransformedFeatureType* outFt) {
-    return Eval::evaluate(network[numaAccessToken], pos, accumulatorStack, refreshTable, outFt);
+Value Search::Worker::evaluate(const Position& pos) {
+    return Eval::evaluate(network[numaAccessToken], pos, accumulatorStack, refreshTable);
 }
 
 namespace {

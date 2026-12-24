@@ -34,11 +34,10 @@ class Position;
 enum Stages : i8;
 
 struct PolicyContext {
-    const Eval::NNUE::Network*                network          = nullptr;
-    Eval::NNUE::AccumulatorStack*             accumulatorStack = nullptr;
-    Eval::NNUE::AccumulatorCaches*            refreshTable     = nullptr;
-    const Eval::NNUE::PolicyHead*             head             = nullptr;
-    const Eval::NNUE::TransformedFeatureType* cachedFt         = nullptr;
+    const Eval::NNUE::Network*     network          = nullptr;
+    Eval::NNUE::AccumulatorStack*  accumulatorStack = nullptr;
+    Eval::NNUE::AccumulatorCaches* refreshTable     = nullptr;
+    const Eval::NNUE::PolicyHead*  head             = nullptr;
 };
 
 // The MovePicker class is used to pick one legal move at a time from the

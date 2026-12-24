@@ -137,15 +137,13 @@ int Network::layer_stack(const Position& pos) const {
     return layerStackIndex[((band * 4 + queens) * 3 + layout) * 2 + many];
 }
 
-Value Network::evaluate(const Position&         pos,
-                        AccumulatorStack&       accumulatorStack,
-                        AccumulatorCaches&      cache,
-                        TransformedFeatureType* outFt) const {
+Value Network::evaluate(const Position&    pos,
+                        AccumulatorStack&  accumulatorStack,
+                        AccumulatorCaches& cache) const {
 
     constexpr u64 alignment = CacheLineSize;
 
-    alignas(alignment) TransformedFeatureType stackBuf[FeatureTransformer::BufferSize];
-    TransformedFeatureType*                   transformedFeatures = outFt ? outFt : stackBuf;
+    alignas(alignment) TransformedFeatureType transformedFeatures[FeatureTransformer::BufferSize];
 
     ASSERT_ALIGNED(transformedFeatures, alignment);
 

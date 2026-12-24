@@ -52,14 +52,13 @@ static Value scale_evaluation(Value nnue, const Position& pos) {
     return v;
 }
 
-Value Eval::evaluate(const Eval::NNUE::Network&          network,
-                     const Position&                     pos,
-                     Eval::NNUE::AccumulatorStack&       accumulators,
-                     Eval::NNUE::AccumulatorCaches&      caches,
-                     Eval::NNUE::TransformedFeatureType* outFt) {
+Value Eval::evaluate(const Eval::NNUE::Network&     network,
+                     const Position&                pos,
+                     Eval::NNUE::AccumulatorStack&  accumulators,
+                     Eval::NNUE::AccumulatorCaches& caches) {
 
     assert(!pos.checkers());
-    Value nnue = network.evaluate(pos, accumulators, caches, outFt);
+    Value nnue = network.evaluate(pos, accumulators, caches);
     return scale_evaluation(nnue, pos);
 }
 
