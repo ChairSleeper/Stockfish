@@ -39,14 +39,16 @@ namespace NNUE {
 class Network;
 struct AccumulatorCaches;
 class AccumulatorStack;
+using TransformedFeatureType = u8;
 }
 
 std::string trace(Position& pos, const Eval::NNUE::Network& network);
 
-Value evaluate(const NNUE::Network&           network,
-               const Position&                pos,
-               Eval::NNUE::AccumulatorStack&  accumulators,
-               Eval::NNUE::AccumulatorCaches& caches);
+Value evaluate(const NNUE::Network&                network,
+               const Position&                     pos,
+               Eval::NNUE::AccumulatorStack&       accumulators,
+               Eval::NNUE::AccumulatorCaches&      caches,
+               Eval::NNUE::TransformedFeatureType* outFt = nullptr);
 }  // namespace Eval
 
 }  // namespace Stockfish

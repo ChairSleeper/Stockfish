@@ -115,10 +115,10 @@ int correction_value(const Worker& w, const Position& pos, const Stack* const ss
     const int   bnpcv  = shared.nonpawn_correction_entry<BLACK>(pos).nonPawnBlack;
     const int   cntcv =
       m.is_ok()
-          ? 8335 * (*(ss - 2)->continuationCorrectionHistory)[pos.piece_on(m.to_sq())][m.to_sq()]
+        ? 8335 * (*(ss - 2)->continuationCorrectionHistory)[pos.piece_on(m.to_sq())][m.to_sq()]
             + 8337 * (*(ss - 4)->continuationCorrectionHistory)[pos.piece_on(m.to_sq())][m.to_sq()]
             + 6237 * (*(ss - 6)->continuationCorrectionHistory)[pos.piece_on(m.to_sq())][m.to_sq()]
-          : 76511;
+        : 76511;
 
     return 14120 * pcv + 9650 * micv + 12401 * (wnpcv + bnpcv) + cntcv;
 }
@@ -185,7 +185,7 @@ Value value_to_tt(Value v, int ply);
 Value value_from_tt(Value v, int ply, int r50c);
 void  update_continuation_histories(Stack* ss, Piece pc, Square to, int bonus);
 void  update_quiet_histories(
-   const Position& pos, Stack* ss, Search::Worker& workerThread, Move move, int bonus);
+  const Position& pos, Stack* ss, Search::Worker& workerThread, Move move, int bonus);
 void update_all_stats(const Position& pos,
                       Stack*          ss,
                       Search::Worker& workerThread,
@@ -315,6 +315,7 @@ Search::Worker::Worker(SharedState&                   sharedState,
     threads(sharedState.threads),
     tt(sharedState.tt),
     network(sharedState.network),
+    policyHead(sharedState.policyHead),
     refreshTable(network[token]) {
     clear();
 }
@@ -346,7 +347,7 @@ void Search::Worker::start_searching() {
           {0, {rootPos.checkers() ? -VALUE_MATE : VALUE_DRAW, rootPos}});
         // Wait for "stop" or "ponderhit" in ponder and infinite mode (see below)
         while (!threads.stop && (main_manager()->ponder || limits.infinite))
-        {}
+        { }
         main_manager()->updates.onBestmove(UCIEngine::move(Move::none()), "");
         return;
     }
@@ -361,7 +362,7 @@ void Search::Worker::start_searching() {
     // GUI sends a "stop" or "ponderhit" command. We therefore simply wait here
     // until the GUI sends one of those commands.
     while (!threads.stop && (main_manager()->ponder || limits.infinite))
-    {}
+    { }
 
     // Stop the threads if not already stopped (also raise the stop if "ponderhit"
     // just reset threads.ponder).
@@ -938,6 +939,11 @@ Value Search::Worker::search(
 
     // Step 5. Static evaluation of the position
     Value unadjustedStaticEval = VALUE_NONE;
+    alignas(Eval::NNUE::CacheLineSize)
+      Eval::NNUE::TransformedFeatureType cachedFt[Eval::NNUE::FeatureTransformer::BufferSize];
+    bool                                 hasCachedFt = false;
+    const bool                           usePolicy =
+      policyHead.is_loaded() && !ss->inCheck && ((PvNode && depth >= 4) || depth >= 12);
 
     // Skip early pruning when in check
     if (ss->inCheck)
@@ -947,8 +953,16 @@ Value Search::Worker::search(
     else
     {
         // Never assume anything about values stored in TT
-        unadjustedStaticEval = is_valid(ttData.eval) ? ttData.eval : evaluate(pos);
-        ss->staticEval       = to_corrected_static_eval(unadjustedStaticEval, correctionValue);
+        if (is_valid(ttData.eval))
+            unadjustedStaticEval = ttData.eval;
+        else if (usePolicy)
+        {
+            unadjustedStaticEval = evaluate(pos, cachedFt);
+            hasCachedFt          = true;
+        }
+        else
+            unadjustedStaticEval = evaluate(pos);
+        ss->staticEval = to_corrected_static_eval(unadjustedStaticEval, correctionValue);
         // ttValue can be used as a better position evaluation
         eval = supports_eval_adjustment(ttData, ss->staticEval) ? ttData.value : ss->staticEval;
 
@@ -1235,8 +1249,13 @@ moves_loop:  // When in check, search starts here
       (ss - 4)->continuationHistory, (ss - 5)->continuationHistory, (ss - 6)->continuationHistory};
 
 
+    PolicyContext policyCtx{};
+    if (usePolicy)
+        policyCtx = {&network[numaAccessToken], &accumulatorStack, &refreshTable, &policyHead,
+                     hasCachedFt ? cachedFt : nullptr};
+
     MovePicker mp(pos, ttData.move, depth, &mainHistory, &lowPlyHistory, &captureHistory, contHist,
-                  &sharedHistory, ss->ply);
+                  &sharedHistory, ss->ply, policyCtx);
 
     value = bestValue;
 
@@ -1960,8 +1979,8 @@ TimePoint Search::Worker::elapsed() const {
 
 // Evaluate the current position of the game tree, from the point of view of
 // the side to move.
-Value Search::Worker::evaluate(const Position& pos) {
-    return Eval::evaluate(network[numaAccessToken], pos, accumulatorStack, refreshTable);
+Value Search::Worker::evaluate(const Position& pos, Eval::NNUE::TransformedFeatureType* outFt) {
+    return Eval::evaluate(network[numaAccessToken], pos, accumulatorStack, refreshTable, outFt);
 }
 
 namespace {

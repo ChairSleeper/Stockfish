@@ -137,13 +137,15 @@ int Network::layer_stack(const Position& pos) const {
     return layerStackIndex[((band * 4 + queens) * 3 + layout) * 2 + many];
 }
 
-Value Network::evaluate(const Position&    pos,
-                        AccumulatorStack&  accumulatorStack,
-                        AccumulatorCaches& cache) const {
+Value Network::evaluate(const Position&         pos,
+                        AccumulatorStack&       accumulatorStack,
+                        AccumulatorCaches&      cache,
+                        TransformedFeatureType* outFt) const {
 
     constexpr u64 alignment = CacheLineSize;
 
-    alignas(alignment) TransformedFeatureType transformedFeatures[FeatureTransformer::BufferSize];
+    alignas(alignment) TransformedFeatureType stackBuf[FeatureTransformer::BufferSize];
+    TransformedFeatureType*                   transformedFeatures = outFt ? outFt : stackBuf;
 
     ASSERT_ALIGNED(transformedFeatures, alignment);
 
@@ -154,6 +156,14 @@ Value Network::evaluate(const Position&    pos,
     featureTransformer.transform(pos, accumulatorStack, cache, transformedFeatures, nnzInfo);
     const auto positional = network[bucket].propagate(transformedFeatures, nnzInfo);
     return static_cast<Value>(positional);
+}
+
+void Network::transform_features(const Position&         pos,
+                                 AccumulatorStack&       accumulatorStack,
+                                 AccumulatorCaches&      cache,
+                                 TransformedFeatureType* out) const {
+    NNZInfo<L1> nnzInfo;
+    featureTransformer.transform(pos, accumulatorStack, cache, out, nnzInfo);
 }
 
 

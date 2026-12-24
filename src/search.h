@@ -34,6 +34,7 @@
 #include "history.h"
 #include "misc.h"
 #include "nnue/nnue_accumulator.h"
+#include "nnue/policy_head.h"
 #include "numa.h"
 #include "position.h"
 #include "score.h"
@@ -203,18 +204,21 @@ struct SharedState {
                 ThreadPool&                                              threadPool,
                 TranspositionTable&                                      transpositionTable,
                 std::map<NumaIndex, SharedHistories>&                    sharedHists,
-                const LazyNumaReplicatedSystemWide<Eval::NNUE::Network>& net) :
+                const LazyNumaReplicatedSystemWide<Eval::NNUE::Network>& net,
+                const Eval::NNUE::PolicyHead&                            polHead) :
         options(optionsMap),
         threads(threadPool),
         tt(transpositionTable),
         sharedHistories(sharedHists),
-        network(net) {}
+        network(net),
+        policyHead(polHead) { }
 
     const OptionsMap&                                        options;
     ThreadPool&                                              threads;
     TranspositionTable&                                      tt;
     std::map<NumaIndex, SharedHistories>&                    sharedHistories;
     const LazyNumaReplicatedSystemWide<Eval::NNUE::Network>& network;
+    const Eval::NNUE::PolicyHead&                            policyHead;
 };
 
 class Worker;
@@ -291,7 +295,7 @@ class SearchManager {
 
 
     SearchManager(const UpdateContext& updateContext) :
-        updates(updateContext) {}
+        updates(updateContext) { }
 
     void check_time(Search::Worker& worker);
 
@@ -376,7 +380,7 @@ class Worker {
 
     TimePoint elapsed() const;
 
-    Value evaluate(const Position&);
+    Value evaluate(const Position&, Eval::NNUE::TransformedFeatureType* outFt = nullptr);
 
     LimitsType limits;
 
@@ -403,6 +407,7 @@ class Worker {
     ThreadPool&                                              threads;
     TranspositionTable&                                      tt;
     const LazyNumaReplicatedSystemWide<Eval::NNUE::Network>& network;
+    const Eval::NNUE::PolicyHead&                            policyHead;
 
     // Used by NNUE
     Eval::NNUE::AccumulatorStack  accumulatorStack;

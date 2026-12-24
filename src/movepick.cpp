@@ -419,13 +419,15 @@ MovePicker::MovePicker(const Position&              p,
                        const CapturePieceToHistory* cph,
                        const PieceToHistory**       ch,
                        const SharedHistories*       sh,
-                       int                          pl) :
+                       int                          pl,
+                       PolicyContext                pol) :
     pos(p),
     mainHistory(mh),
     lowPlyHistory(lph),
     captureHistory(cph),
     continuationHistory(ch),
     sharedHistory(sh),
+    policy(pol),
     ttMove(ttm),
     depth(d),
     ply(pl) {
@@ -471,6 +473,33 @@ ExtMove* MovePicker::generate_and_score() {
     }
 
     const MoveList<Type> ml(pos);  // move generation
+
+    [[maybe_unused]] Eval::NNUE::PolicyEval policyEval{};
+    if constexpr (Type == QUIETS)
+    {
+        if (policy.head && policy.head->is_loaded() && ml.size() > 1)
+        {
+            const int flip     = (us == BLACK) ? 56 : 0;
+            u64       fromMask = 0;
+            u64       toMask   = 0;
+            for (const Move move : ml)
+            {
+                fromMask |= 1ULL << (int(move.from_sq()) ^ flip);
+                toMask |= 1ULL << (int(move.to_sq()) ^ flip);
+            }
+
+            if (policy.cachedFt)
+                policy.head->evaluate(policy.cachedFt, policyEval, fromMask, toMask);
+            else
+            {
+                alignas(Eval::NNUE::CacheLineSize) Eval::NNUE::TransformedFeatureType
+                  ftOut[Eval::NNUE::FeatureTransformer::BufferSize];
+                policy.network->transform_features(pos, *policy.accumulatorStack,
+                                                   *policy.refreshTable, ftOut);
+                policy.head->evaluate(ftOut, policyEval, fromMask, toMask);
+            }
+        }
+    }
 
     [[maybe_unused]] const Bitboard threats =
       Type == CAPTURES && ml.size() ? pos.threats_by(ALL_PIECES) : 0;
@@ -525,6 +554,10 @@ ExtMove* MovePicker::generate_and_score() {
             // bonus for checks
             if ((pos.check_squares(pt) & to) && pos.see_ge(m, -75))
                 value += 16384;
+
+            if (policyEval.valid)
+                value += int(1000.0f
+                             * std::clamp(policy.head->score_move(policyEval, m, us), -4.0f, 4.0f));
 
             m.value = value;
         }

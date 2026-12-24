@@ -22,6 +22,9 @@
 #include "history.h"
 #include "misc.h"
 #include "movegen.h"
+#include "nnue/network.h"
+#include "nnue/nnue_accumulator.h"
+#include "nnue/policy_head.h"
 #include "types.h"
 
 namespace Stockfish {
@@ -29,6 +32,14 @@ namespace Stockfish {
 class Position;
 
 enum Stages : i8;
+
+struct PolicyContext {
+    const Eval::NNUE::Network*                network          = nullptr;
+    Eval::NNUE::AccumulatorStack*             accumulatorStack = nullptr;
+    Eval::NNUE::AccumulatorCaches*            refreshTable     = nullptr;
+    const Eval::NNUE::PolicyHead*             head             = nullptr;
+    const Eval::NNUE::TransformedFeatureType* cachedFt         = nullptr;
+};
 
 // The MovePicker class is used to pick one legal move at a time from the
 // current position. The most important method is next_move(), which emits one
@@ -49,7 +60,8 @@ class MovePicker {
                const CapturePieceToHistory*,
                const PieceToHistory**,
                const SharedHistories*,
-               int);
+               int,
+               PolicyContext = {});
     MovePicker(const Position&, Move, int, const CapturePieceToHistory*);
     Move next_move();
     void skip_quiet_moves();
@@ -66,6 +78,7 @@ class MovePicker {
     const CapturePieceToHistory* captureHistory;
     const PieceToHistory**       continuationHistory;
     const SharedHistories*       sharedHistory;
+    PolicyContext                policy;
     Move                         ttMove;
     ExtMove *                    cur, *endCur, *endBadCaptures, *endBadMoves;
     Stages                       stage;

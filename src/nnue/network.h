@@ -72,9 +72,15 @@ class Network {
 
     usize get_content_hash() const;
 
-    Value evaluate(const Position&    pos,
-                   AccumulatorStack&  accumulatorStack,
-                   AccumulatorCaches& cache) const;
+    Value evaluate(const Position&         pos,
+                   AccumulatorStack&       accumulatorStack,
+                   AccumulatorCaches&      cache,
+                   TransformedFeatureType* outFt = nullptr) const;
+
+    void transform_features(const Position&         pos,
+                            AccumulatorStack&       accumulatorStack,
+                            AccumulatorCaches&      cache,
+                            TransformedFeatureType* out) const;
 
 
     void verify(const std::function<void(std::string_view)>& f,

@@ -35,6 +35,7 @@
 #include "memory.h"
 #include "nnue/network.h"
 #include "nnue/nnue_misc.h"
+#include "nnue/policy_head.h"
 #include "numa.h"
 #include "position.h"
 #include "search.h"
@@ -132,6 +133,7 @@ class Engine {
     TranspositionTable                                tt;
     Eval::NNUE::EvalFile                              networkFile;
     LazyNumaReplicatedSystemWide<Eval::NNUE::Network> network;
+    Eval::NNUE::PolicyHead                            policyHead;
     bool dirty;  // have histories and tt been modified since the last clear?
 
     Search::SearchManager::UpdateContext  updateContext;

@@ -33,6 +33,7 @@
 #include "misc.h"
 #include "nnue/network.h"
 #include "nnue/nnue_common.h"
+#include "nnue/policy_weights_embedded.h"
 #include "numa.h"
 #include "perft.h"
 #include "position.h"
@@ -138,6 +139,8 @@ Engine::Engine(std::optional<std::filesystem::path> path) :
           return std::nullopt;
       }));
 
+    policyHead.load_from_memory(NN::EmbeddedPolicyWeights, sizeof(NN::EmbeddedPolicyWeights));
+
     resize_threads();
     dirty = false;
 }
@@ -242,8 +245,8 @@ bool Engine::set_numa_config_from_option(const std::string& o) {
 
 void Engine::resize_threads() {
     threads.wait_for_search_finished();
-    threads.set(numaContext.get_numa_config(), {options, threads, tt, sharedHists, network},
-                updateContext);
+    threads.set(numaContext.get_numa_config(),
+                {options, threads, tt, sharedHists, network, policyHead}, updateContext);
 
     // Reallocate the hash with the new threadpool size
     set_tt_size(options["Hash"]);
