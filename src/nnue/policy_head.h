@@ -113,8 +113,10 @@ class PolicyHead {
         const u32*      in32        = reinterpret_cast<const u32*>(ftOut);
 
 #if defined(USE_AVX512)
-        __m512i       vacc[Hidden / 16];
+        __m512i vacc[Hidden / 16];
+    #if !defined(USE_VNNI)
         const __m512i ones = _mm512_set1_epi16(1);
+    #endif
         for (int k = 0; k < Hidden / 16; ++k)
             vacc[k] = _mm512_setzero_si512();
 
@@ -141,8 +143,10 @@ class PolicyHead {
             _mm512_store_si512(reinterpret_cast<__m512i*>(&acc[k * 16]), vacc[k]);
 
 #elif defined(USE_AVX2)
-        __m256i       vacc[Hidden / 8];
+        __m256i vacc[Hidden / 8];
+    #if !defined(USE_AVXVNNI)
         const __m256i ones = _mm256_set1_epi16(1);
+    #endif
         for (int k = 0; k < Hidden / 8; ++k)
             vacc[k] = _mm256_setzero_si256();
 
@@ -212,39 +216,10 @@ class PolicyHead {
         }
 
         auto dot = [&](const float* wRow, float bias) -> float {
-#if defined(USE_AVX512)
-            __m512 s0 = _mm512_mul_ps(_mm512_loadu_ps(wRow), _mm512_load_ps(h));
-            __m512 s1 = _mm512_mul_ps(_mm512_loadu_ps(wRow + 16), _mm512_load_ps(h + 16));
-            return bias + _mm512_reduce_add_ps(_mm512_add_ps(s0, s1));
-#elif defined(USE_AVX2)
-            __m256 sum0 = _mm256_setzero_ps();
-            __m256 sum1 = _mm256_setzero_ps();
-            for (int i = 0; i < Hidden; i += 16)
-            {
-                sum0 = _mm256_fmadd_ps(_mm256_loadu_ps(wRow + i), _mm256_load_ps(h + i), sum0);
-                sum1 =
-                  _mm256_fmadd_ps(_mm256_loadu_ps(wRow + i + 8), _mm256_load_ps(h + i + 8), sum1);
-            }
-            const __m256 s256 = _mm256_add_ps(sum0, sum1);
-            __m128 s128 = _mm_add_ps(_mm256_castps256_ps128(s256), _mm256_extractf128_ps(s256, 1));
-            s128        = _mm_hadd_ps(s128, s128);
-            s128        = _mm_hadd_ps(s128, s128);
-            return bias + _mm_cvtss_f32(s128);
-#elif defined(USE_NEON)
-            float32x4_t sum0 = vdupq_n_f32(0.0f);
-            float32x4_t sum1 = vdupq_n_f32(0.0f);
-            for (int i = 0; i < Hidden; i += 8)
-            {
-                sum0 = vfmaq_f32(sum0, vld1q_f32(wRow + i), vld1q_f32(h + i));
-                sum1 = vfmaq_f32(sum1, vld1q_f32(wRow + i + 4), vld1q_f32(h + i + 4));
-            }
-            return bias + vaddvq_f32(vaddq_f32(sum0, sum1));
-#else
             float s = bias;
             for (int i = 0; i < Hidden; ++i)
                 s += wRow[i] * h[i];
             return s;
-#endif
         };
 
         for (u64 m = fromMask; m;)
@@ -270,28 +245,8 @@ class PolicyHead {
         float        s    = pe.fromBias[f] + pe.toBias[t];
         const float* u    = &uFrom[f * Rank];
         const float* v    = &vTo[t * Rank];
-#if defined(USE_AVX512)
-        const __m512 uv = _mm512_mul_ps(_mm512_loadu_ps(u), _mm512_loadu_ps(v));
-        s += _mm512_reduce_add_ps(_mm512_mul_ps(_mm512_load_ps(pe.gate), uv));
-#elif defined(USE_AVX2)
-        const __m256 uv0  = _mm256_mul_ps(_mm256_loadu_ps(u), _mm256_loadu_ps(v));
-        const __m256 uv1  = _mm256_mul_ps(_mm256_loadu_ps(u + 8), _mm256_loadu_ps(v + 8));
-        const __m256 s256 = _mm256_fmadd_ps(_mm256_load_ps(pe.gate + 8), uv1,
-                                            _mm256_mul_ps(_mm256_load_ps(pe.gate), uv0));
-        __m128 s128 = _mm_add_ps(_mm256_castps256_ps128(s256), _mm256_extractf128_ps(s256, 1));
-        s128        = _mm_hadd_ps(s128, s128);
-        s128        = _mm_hadd_ps(s128, s128);
-        s += _mm_cvtss_f32(s128);
-#elif defined(USE_NEON)
-        float32x4_t acc = vdupq_n_f32(0.0f);
-        for (int k = 0; k < Rank; k += 4)
-            acc =
-              vfmaq_f32(acc, vld1q_f32(pe.gate + k), vmulq_f32(vld1q_f32(u + k), vld1q_f32(v + k)));
-        s += vaddvq_f32(acc);
-#else
         for (int k = 0; k < Rank; ++k)
             s += pe.gate[k] * u[k] * v[k];
-#endif
         return s;
     }
 
