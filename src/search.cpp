@@ -1141,25 +1141,33 @@ Value Search::Worker::search(
         // Do not return unproven mate or TB scores
         if (nullValue >= beta && !is_win(nullValue))
         {
-            if (nmpMinPly || depth < 16)
+            bool verified = nmpMinPly || depth < 16;
+
+            if (!verified)
             {
-                ++ss->priorNMPFailHigh;
-                return nullValue;
+                // Recursive verification is not allowed
+                assert(!nmpMinPly);
+
+                // Do verification search at high depths, with null move pruning
+                // disabled until ply exceeds nmpMinPly.
+                nmpMinPly = ss->ply + 3 * (depth - R) / 4;
+
+                Value v = search<NonPV>(pos, ss, beta - 1, beta, depth - R, false);
+
+                nmpMinPly = 0;
+                verified  = v >= beta;
             }
 
-            // Recursive verification is not allowed
-            assert(!nmpMinPly);
-
-            // Do verification search at high depths, with null move pruning
-            // disabled until ply exceeds nmpMinPly.
-            nmpMinPly = ss->ply + 3 * (depth - R) / 4;
-
-            Value v = search<NonPV>(pos, ss, beta - 1, beta, depth - R, false);
-
-            nmpMinPly = 0;
-
-            if (v >= beta)
+            if (verified)
             {
+                if (depth > R && nullValue > ss->staticEval)
+                {
+                    const int bonus =
+                      std::clamp(int(nullValue - ss->staticEval) * (depth - R) * 12 / 128,
+                                 -CORRECTION_HISTORY_LIMIT / 4, CORRECTION_HISTORY_LIMIT / 4);
+                    update_correction_history(pos, ss, *this, bonus);
+                }
+
                 ++ss->priorNMPFailHigh;
                 return nullValue;
             }
