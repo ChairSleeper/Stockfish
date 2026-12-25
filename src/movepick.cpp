@@ -569,7 +569,7 @@ ExtMove* MovePicker::generate_and_score() {
             if ((pos.check_squares(pt) & to) && pos.see_ge(m, -75))
                 value += 16384;
 
-            if (hasPolicy)
+            if (hasPolicy && std::abs(value) < 4000)
                 value += int(300.0f * std::clamp(policyScores[it - cur - 1], -3.0f, 3.0f));
 
             m.value = value;
