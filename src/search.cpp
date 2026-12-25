@@ -976,9 +976,9 @@ Value Search::Worker::search(
     if (priorReduction >= 2 && depth >= 2 && staticEvalDiff > 166)
         depth--;
 
-    // A reduced move whose static eval gain beats that of every reduced
-    // sibling before it gets one ply back.
-    if (priorReduction >= 1 && !ss->inCheck && !(ss - 1)->inCheck && !(ss - 1)->excludedMove)
+    // A reduced move whose static eval gain beats that of every sibling
+    // before it gets one ply back.
+    if (prevSq != SQ_NONE && !ss->inCheck && !(ss - 1)->inCheck && !(ss - 1)->excludedMove)
     {
         const Value gain = -staticEvalDiff;
 
@@ -987,7 +987,8 @@ Value Search::Worker::search(
         else if (gain > (ss - 1)->evalRecord)
         {
             (ss - 1)->evalRecord = gain;
-            depth++;
+            if (priorReduction >= 1)
+                depth++;
         }
     }
 
